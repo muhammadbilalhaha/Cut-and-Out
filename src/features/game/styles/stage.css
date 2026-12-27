@@ -19,10 +19,10 @@ body:has(.game-stage) > .shell { width:100%; padding:0; }
 .turn-order-nav { display:flex; gap:5px; }
 .turn-order-nav button { width:31px; height:30px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--paper); font-size:1.25rem; line-height:1; cursor:pointer; }
 .turn-order-strip { display:flex; list-style:none; padding:3px 2px 8px; margin:0; gap:8px; overflow-x:auto; scrollbar-width:thin; scroll-snap-type:x proximity; }
-.turn-order-strip .turn-seat { flex:0 0 160px; display:flex; align-items:center; min-height:54px; gap:9px; padding:8px; border:1px solid var(--line); border-radius:10px; background:var(--paper); scroll-snap-align:start; box-shadow:none; }
+.turn-order-strip .turn-seat { flex:0 0 auto; min-width:160px; max-width:min(290px, 100%); display:flex; align-items:center; min-height:54px; gap:9px; padding:8px; border:1px solid var(--line); border-radius:10px; background:var(--paper); scroll-snap-align:start; box-shadow:none; }
 .turn-seat .seat-index { display:grid; place-items:center; flex:0 0 30px; width:30px;height:30px; border-radius:8px; background:hsl(var(--player-hue) 58% 39%); color:white; font-weight:800; font-size:.8rem; }
 .seat-details { flex:1; min-width:0; }
-.seat-details strong { display:block; font-size:.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:hsl(var(--player-hue) 55% 35%); }
+.seat-details strong { display:block; font-size:.82rem; white-space:normal; overflow-wrap:anywhere; color:hsl(var(--player-hue) 55% 35%); }
 .seat-details small { display:block; font-size:.6rem; font-weight:700; color:var(--muted); letter-spacing:.04em; }
 .turn-order-strip .turn-seat.current { border:2px solid hsl(var(--player-hue) 62% 48%); padding:7px; box-shadow:inset 0 0 0 1px hsl(var(--player-hue) 62% 48%); background:var(--card); }
 .turn-order-strip .turn-seat.next { border-style:dashed; border-color:hsl(var(--player-hue) 55% 50%); }
@@ -49,7 +49,7 @@ body:has(.game-stage) > .shell { width:100%; padding:0; }
  .game-stage-inner { width:calc(100% - 20px); padding:10px 0 18px; }
  .turn-order { padding:8px 9px; margin-bottom:9px; }
  .turn-order-head { margin-bottom:5px; }
- .turn-order-strip .turn-seat { flex-basis:132px; min-height:46px; gap:6px; }
+ .turn-order-strip .turn-seat { min-width:132px; max-width:min(250px, 100%); min-height:46px; gap:6px; }
  .turn-order-strip .seat-index { width:27px;height:27px;flex-basis:27px; }
  .order-summary { font-size:.72rem; gap:8px; }
  .game-stage .board-card { padding:12px; border-radius:14px; }

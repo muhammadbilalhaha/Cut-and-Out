@@ -2,6 +2,7 @@
 import {useEffect,useRef} from 'react';
 import Card from '../../../shared/components/Card';
 import { playerColor } from '../utils/playerColor';
+import { playerInitials } from '../utils/playerInitials';
 
 export default function PlayerList({ room }) {
   const positions = new Map(room.order.map((id,i)=>[id,i+1]));
@@ -17,7 +18,7 @@ export default function PlayerList({ room }) {
   const list = [...room.players].sort((a,b)=>(positions.get(a.id)??999)-(positions.get(b.id)??999));
   return <Card className="player-card"><div className="section-heading"><h2>Players</h2><span className="pill">{room.players.length} in room · {room.playerLimit} active limit</span></div>
     <ul ref={roster} className="player-list">{list.map(p=><li key={p.id} style={playerColor(p)} aria-current={p.id===currentId?'true':undefined} data-player={p.name} className={`player-row ${p.id===currentId?'current':''} ${p.status==='out'?'is-out':''}`}>
-      <span className="position">{positions.get(p.id)||'–'}</span><span className="avatar">{p.name.slice(0,1).toUpperCase()}</span>
+      <span className="position">{positions.get(p.id)||'–'}</span><span className="avatar" aria-hidden="true">{playerInitials(p.name)}</span>
       <div className="player-name"><strong>{p.name}{p.id===room.self.id?' (you)':''}</strong>
       <small>{p.id===currentId?'Current turn':!p.connected?'Disconnected':p.status==='out'?'OUT':p.status==='spectator'?'Spectator':p.status==='active'?'Playing':'Ready'}{p.id===room.hostId?' · Host':''}</small></div>
       <span className="score" title="Round wins">{p.wins} <small>win{p.wins===1?'':'s'}</small></span>

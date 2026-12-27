@@ -66,3 +66,17 @@ test('voluntary leave does not cross out shared symbol',()=>{
   assert.ok(uncut(state).some(t=>t.value==='1'));
   assert.equal(state.turnId,ids[1]);
 });
+test('final manual pick cancels picking deadline and immediately starts the turn deadline',()=>{
+  const {state,ids}=game(['1','2','3'],10,false);
+  const pickDeadline=state.deadline;
+  const lastPick=NOW+5000;
+  pick(state,ids[0],'1',NOW+1000);
+  pick(state,ids[1],'2',NOW+3000);
+  assert.equal(state.phase,'picking');
+  assert.equal(state.deadline,pickDeadline);
+  pick(state,ids[2],'3',lastPick);
+  assert.equal(state.phase,'turn');
+  assert.equal(state.pending.length,0);
+  assert.equal(state.deadline,lastPick+state.settings.seconds*1000);
+  assert.ok(state.turnId);
+});
