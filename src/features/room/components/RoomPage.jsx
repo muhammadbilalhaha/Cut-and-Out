@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import useRoom from '../hooks/useRoom';
+import useGameSound from '../../../shared/sound/useGameSound';
+import useMatchHistory from '../../history/hooks/useMatchHistory';
 import RoomForm from './RoomForm';
 import TournamentStatus from '../../tournament/components/TournamentStatus';
 import RoomHeader from './RoomHeader';
@@ -16,6 +18,8 @@ import Alert from '../../../shared/components/Alert';
 export default function RoomPage({ code }) {
   const router = useRouter();
   const { token, room, ready, error, busy, offline, send, joined } = useRoom(code);
+  useGameSound(room);
+  useMatchHistory(room);
   async function exit(kind) { if (await send(kind)) router.push('/'); }
   if (!ready) return <p className="loading">Opening room…</p>;
   if (!token) return <div className="join-page"><Alert>{error}</Alert><RoomForm initialCode={code} onJoined={joined}/><Link href="/">← Back to home</Link></div>;
@@ -28,7 +32,7 @@ export default function RoomPage({ code }) {
     <Alert>{error}</Alert>
     <PlayerList room={room}/>
     <div className="room-grid"><div className="room-main">
-      {room.phase==='result' && <Victory room={room}/>}
+      {room.phase==='result' && <Victory room={room} busy={busy||offline} onRematch={()=>send('rematch')}/>}
       <TournamentStatus room={room}/>
       {!room.tournament?.complete && !room.tournament?.endedEarly && <div id="next-round"><RoundSettings key={room.round} room={room} busy={busy||offline} onStart={settings=>send('start',{settings})}/></div>}
       {room.phase==='result' && <><SecretReveal reveal={room.reveal}/><RoundStory story={room.story} reveal={room.reveal}/></>}

@@ -10,3 +10,24 @@
 .bot-mode .bot-score > div { min-width:0; background:var(--card); padding:12px; border-radius:10px; border:1px solid var(--line); display:grid; gap:2px; }
 .bot-mode .bot-score strong { font-size:1.6rem; }
 .bot-mode .bot-score span { color:var(--muted); font-size:.83rem; overflow-wrap:anywhere; }
+.bot-mode .bot-actions { flex-wrap:wrap; justify-content:flex-end; }
+.bot-mode .bot-local-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.bot-mode .bot-local-status { margin:4px 0; }
+.bot-mode .bot-local-row .button { font-size:.75rem; padding:4px 8px; min-height:30px; }
+.bot-mode .bot-progress { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:8px 0 12px; }
+.bot-mode .bot-progress span { text-align:center; background:var(--card); border:1px solid var(--line); border-radius:9px; color:var(--muted); padding:8px 4px; font-size:.72rem; }
+.bot-mode .bot-progress strong { display:block; color:var(--ink); font-size:1.05rem; }
+.bot-mode .bot-leaderboard { border:1px solid var(--line); background:var(--card); text-align:left; border-radius:10px; padding:9px 12px; margin:12px auto; max-width:490px; }
+.bot-mode .bot-leaderboard summary { cursor:pointer; font-size:.88rem; font-weight:700; }
+.bot-mode .bot-leaderboard ol { list-style:none; margin:8px 0 0; padding:0; max-height:300px; overflow:auto; }
+.bot-mode .bot-leaderboard li { display:flex; justify-content:space-between; align-items:center; gap:10px; border-top:1px solid var(--line); padding:6px 0; font-size:.8rem; }
+.bot-mode .bot-leaderboard li span { overflow-wrap:anywhere; min-width:0; }
+.bot-mode .bot-leaderboard li strong { flex-shrink:0; }
+.bot-mode .bot-survival-note { background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:10px; text-align:left; margin-bottom:14px; }
+@media(max-width:600px) {
+  .bot-mode .bot-topbar { flex-wrap:wrap; }
+  .bot-mode .bot-actions { gap:4px; }
+  .bot-mode .bot-setup { gap:12px; }
+  .bot-mode .bot-progress { margin:4px 0 9px; }
+  .bot-mode .bot-progress span { padding:5px 4px; }
+}

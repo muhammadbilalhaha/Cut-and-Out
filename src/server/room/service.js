@@ -96,9 +96,13 @@ export async function roomAction(code, token, action) {
       }
       if (kind === 'pick') pick(state, self.id, String(action.value), now);
       else cut(state, self.id, String(action.value), now);
-    } else if (kind === 'start') {
+    } else if (kind === 'start' || kind === 'rematch') {
       ensure(action.round === state.round, 'That round already started.', 409);
-      startRound(state, self.id, action.settings, now);
+      if (kind === 'rematch') {
+        assertHost(state, self.id);
+        ensure(state.phase === 'result' && state.settings && action.phaseId === state.phaseId, 'You can rematch only after the last round ends.', 409);
+        startRound(state, self.id, state.settings, now);
+      } else startRound(state, self.id, action.settings, now);
     } else if (kind === 'leave') {
       leave(state, self.id, now);
       if (eligible(state).length) handleHost(state, now);

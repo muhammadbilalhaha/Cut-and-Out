@@ -96,7 +96,7 @@ with sync_playwright() as p:
  assert pb.locator('.reveal-row').count()==2
  expect(pa.get_by_role('heading',name='Round Story')).to_be_visible()
  expect(pa.get_by_text('Safe Cut Champion',exact=True)).to_be_visible()
- expect(pa.get_by_role('link',name='Play again →')).to_be_visible()
+ expect(pa.get_by_role('button',name='Quick rematch →')).to_be_visible()
  pa.screenshot(path=str(output/'victory-desktop.png'),full_page=True)
  # Same room starts next round with new mode and spectator can play.
  pa.get_by_label('Symbol type').select_option('letters')

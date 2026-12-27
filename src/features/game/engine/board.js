@@ -26,7 +26,9 @@ export function addSymbols(state, amount, rng = random) {
     value: token(state.settings.mode, state.nextSymbol + i), cut: false,
   }));
   state.nextSymbol += amount;
-  state.board.push(...shuffle(extras, rng));
+  // Append new unique symbols without moving existing tiles or changing secret mapping.
+  // Missing boardOrder on old snapshots deliberately uses the original random behavior.
+  state.board.push(...(state.settings.boardOrder === 'ordered' ? extras : shuffle(extras, rng)));
 }
 
 export function refillFor(state, affectedCount, rng = random) {

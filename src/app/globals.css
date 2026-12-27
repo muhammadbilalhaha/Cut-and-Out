@@ -6,3 +6,5 @@
 @import "../shared/styles/theme.css";
 @import "../features/guide/styles/guide.css";
 @import "../features/game/styles/stage.css";
+
+@import "../shared/styles/responsive.css";

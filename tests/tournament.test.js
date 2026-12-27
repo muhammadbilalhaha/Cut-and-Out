@@ -8,7 +8,7 @@ import { createIdentity } from '../src/server/room/identity.js';
 import { newRoom, join } from '../src/server/room/model.js';
 import { startRound } from '../src/features/game/engine/round.js';
 
-const settings = { mode:'numbers', count:8, seconds:20,pickSeconds:20 };
+const settings = { mode:'numbers', count:8, seconds:20,pickSeconds:20, boardOrder:'ordered' };
 const scores = room => Object.fromEntries(room.tournament.scores.map(p=>[p.name, p.wins]));
 
 async function setup(rounds = 2) {
