@@ -96,3 +96,45 @@ test('complete two-player round through Redis-backed room service, including seq
    delete process.env.UPSTASH_REDIS_REST_TOKEN;
  }
 });
+
+test('simultaneous polls share one Redis GET; timeout reuses that record instead of reading twice',async()=>{
+ const {fetcher,commands}=setup();
+ const saved=globalThis.fetch, realNow=Date.now;
+ globalThis.fetch=fetcher;
+ process.env.UPSTASH_REDIS_REST_URL='https://mock.upstash.io';
+ process.env.UPSTASH_REDIS_REST_TOKEN='mock-token';
+ try {
+  const {POST: entry}=await import('../src/app/api/room/route.js');
+  const {GET,POST: action}=await import('../src/app/api/room/[code]/route.js');
+  const {dropSnapshot}=await import('../src/server/storage/cache.js');
+  const request=(url,token,body)=>new Request(url,{
+    method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},
+    ...(body?{body:JSON.stringify(body)}:{})
+  });
+  const decode=async response=>{assert.equal(response.status,200);return response.json()};
+  const endpoint='https://cut-out.test/api/room';
+  const a=await decode(await entry(request(endpoint,null,{kind:'create',name:'Host'}))),code=a.room.code;
+  const b=await decode(await entry(request(endpoint,null,{kind:'join',code,name:'Guest'})));
+  const context={params:Promise.resolve({code})};
+  const getRoom=(token)=>GET(request(endpoint+'/'+code,token),context).then(decode);
+  const start=await decode(await action(request(endpoint+'/'+code,a.token,{kind:'start',round:0,phaseId:0,settings:{mode:'numbers',count:10,seconds:20,pickSeconds:20}}),context));
+  await dropSnapshot(code); commands.length=0;
+  const views=await Promise.all(Array.from({length:20},(_,i)=>getRoom(i%2 ? a.token:b.token)));
+  assert.equal(commands.filter(c=>c[0]==='GET').length,1);
+  assert.equal(commands.length,1);
+  assert.ok(views.every((v,i)=>v.self.id===(i%2?a.room.self.id:b.room.self.id)));
+  assert.ok(views.every(v=>v.phase==='picking' && v.reveal===null));
+  await dropSnapshot(code); commands.length=0;
+  Date.now=()=>start.deadline+100;
+  const after=await getRoom(a.token);
+  assert.equal(after.phase,'turn');
+  assert.equal(commands.filter(c=>c[0]==='GET').length,1);
+  assert.equal(commands.filter(c=>c[0]==='EVAL').length,1);
+  assert.ok(after.self.secret);
+  assert.ok(after.players.every(p=>!('secret' in p)));
+ } finally{
+  Date.now=realNow; globalThis.fetch=saved;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+ }
+});

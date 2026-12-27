@@ -10,7 +10,7 @@ export async function POST(request) {
   return handle(async () => {
     await limitRoomEntry(request);
     const body = await bodyFrom(request);
-    if (body.kind === 'create') return createRoom(body.name, body.playerLimit);
+    if (body.kind === 'create') return createRoom(body.name, body.playerLimit, body.tournamentRounds);
     if (body.kind === 'join') return joinRoom(codeFrom(body.code), body.name);
     throw new RoomError('Choose Create Room or Join Room.');
   });

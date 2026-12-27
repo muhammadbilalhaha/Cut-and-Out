@@ -10,11 +10,11 @@ export async function discardRoom(code, state, etag) {
   return true;
 }
 
-export async function transact(code, mutate) {
+export async function transact(code, mutate, { initialRecord = null } = {}) {
   const store = getStore();
   for (let attempt = 0; attempt < 24; attempt++) {
     let record;
-    try { record = await store.get(code, { verifyMetadata: attempt > 0 }); }
+    try { record = attempt === 0 && initialRecord ? initialRecord : await store.get(code, { verifyMetadata: attempt > 0 }); }
     catch (error) {
       if (!(error instanceof BlobPreconditionFailedError)) throw error;
       await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 60));

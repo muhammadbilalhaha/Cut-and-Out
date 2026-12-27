@@ -1,6 +1,7 @@
 import { CONFIG } from '../../features/game/engine/config.js';
 import { hosted } from '../storage/store.js';
 import { connected, eligible } from '../../features/game/engine/players.js';
+import { tournamentView } from '../../features/tournament/engine/tournament.js';
 
 export function roomView(state, self, now) {
   const players = eligible(state).map(p => ({
@@ -19,7 +20,7 @@ export function roomView(state, self, now) {
     syncIntervalMs: hosted ? 2800 : 450,
     playerLimit: state.playerLimit ?? CONFIG.defaultPlayerLimit, lastCut: state.lastCut ?? null,
     round: state.round, hostId: state.hostId, players, board: state.board,
-    settings: state.settings, order: state.order, turnId: state.turnId,
+    settings: state.settings, tournament: tournamentView(state), order: state.order, turnId: state.turnId,
     deadline: state.pause ? null : state.deadline,
     pauseUntil: state.pause?.until ?? null, pendingCount: state.pending.length,
     winnerId: state.winnerId, reveal, story: state.phase === 'result' ? (state.story ?? []) : null, notice: state.notice, serverNow: now,

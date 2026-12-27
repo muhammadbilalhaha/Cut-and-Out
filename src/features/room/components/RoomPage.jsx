@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import useRoom from '../hooks/useRoom';
 import RoomForm from './RoomForm';
+import TournamentStatus from '../../tournament/components/TournamentStatus';
 import RoomHeader from './RoomHeader';
 import PlayerList from './PlayerList';
 import RoundSettings from './RoundSettings';
@@ -28,7 +29,8 @@ export default function RoomPage({ code }) {
     <PlayerList room={room}/>
     <div className="room-grid"><div className="room-main">
       {room.phase==='result' && <Victory room={room}/>}
-      <div id="next-round"><RoundSettings key={room.round} room={room} busy={busy||offline} onStart={settings=>send('start',{settings})}/></div>
+      <TournamentStatus room={room}/>
+      {!room.tournament?.complete && !room.tournament?.endedEarly && <div id="next-round"><RoundSettings key={room.round} room={room} busy={busy||offline} onStart={settings=>send('start',{settings})}/></div>}
       {room.phase==='result' && <><SecretReveal reveal={room.reveal}/><RoundStory story={room.story} reveal={room.reveal}/></>}
     </div></div>
   </div>;

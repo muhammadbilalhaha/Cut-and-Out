@@ -3,21 +3,22 @@ import { startRound } from '../../features/game/engine/round.js';
 import { cut, pick } from '../../features/game/engine/actions.js';
 import { leave } from '../../features/game/engine/leave.js';
 import { tick, handleHost } from '../../features/game/engine/timers.js';
-import { assertHost, findPlayer, eligible } from '../../features/game/engine/players.js';
-import { getStore, hosted } from '../storage/store.js';
-import { isClosed, markSeen, overlayPresence, readSnapshot, setSnapshot } from '../storage/cache.js';
+import { assertHost, findPlayer, eligible, activePlayers, connected } from '../../features/game/engine/players.js';
+import { getStore } from '../storage/store.js';
+import { isClosed, markSeen, overlayPresence, setSnapshot } from '../storage/cache.js';
 import { createIdentity, roomCode, authenticate } from './identity.js';
 import { newRoom, join, expired } from './model.js';
 import { roomView } from './view.js';
-import { transact, discardRoom } from './transaction.js';
+import { transact } from './transaction.js';
+import { readRoom } from './read.js';
 import { ensure, RoomError } from './errors.js';
 
-export async function createRoom(name, playerLimit) {
+export async function createRoom(name, playerLimit, tournamentRounds) {
   const now = Date.now(), { player, token } = createIdentity(name, now);
   for (let i = 0; i < 8; i++) {
     const code = roomCode();
     if (await isClosed(code)) continue;
-    const state = newRoom(code, player, now, playerLimit);
+    const state = newRoom(code, player, now, playerLimit, tournamentRounds);
     if (await getStore().create(code, state)) {
       await Promise.all([markSeen(code, player.id, now), setSnapshot(code, state)]);
       return { token, room: roomView(state, player, now) };
@@ -37,43 +38,44 @@ export async function joinRoom(code, name) {
   });
 }
 
-function mustTick(state, now) {
+// Avoid authoritative Redis reads when the presence snapshot proves that the
+// timer engine cannot make a change (notably during the host grace pause).
+export function mustTick(state, now) {
   const host = findPlayer(state, state.hostId);
-  return Boolean(state.pause || (state.deadline != null && state.deadline <= now) ||
-    !host || host.status === 'left' || now - host.lastSeen > CONFIG.disconnectMs ||
-    (['turn','picking','repicking'].includes(state.phase) && state.players.some(p=>p.status==='active' && now-p.lastSeen>CONFIG.disconnectMs+CONFIG.hostGraceMs)));
+  const hostConnected = host && connected(host, now, CONFIG.disconnectMs);
+  const successor = () => eligible(state).some(p => p.id !== state.hostId && connected(p, now, CONFIG.disconnectMs));
+  if (state.pause) return Boolean(hostConnected || (now >= state.pause.until && successor()));
+  if (!hostConnected && successor()) return true;
+  if (state.deadline != null && state.deadline <= now) return true;
+  if (!['turn','picking','repicking'].includes(state.phase)) return false;
+  const living = activePlayers(state);
+  return living.some(p => connected(p, now, CONFIG.disconnectMs)) &&
+    living.some(p => now - p.lastSeen > CONFIG.disconnectMs + CONFIG.hostGraceMs);
 }
 
 export async function getRoom(code, token) {
   if (await isClosed(code)) throw new RoomError('Room closed.', 404);
-  let state = hosted ? await readSnapshot(code) : null;
-  if (!state || expired(state, Date.now())) {
-    const record = await getStore().get(code);
-    if (!record) throw new RoomError('Room not found or expired.', 404);
-    if (expired(record.state, Date.now())) {
-      await discardRoom(code, record.state, record.etag);
-      throw new RoomError('Room expired.', 404);
-    }
-    state = record.state;
-    await setSnapshot(code, state);
-  }
+  let { state, record } = await readRoom(code);
   let self = authenticate(state, token);
   if (!self) {
-    const latest = await getStore().get(code);
-    state = latest?.state;
+    record = await getStore().get(code);
+    state = record?.state;
     self = state && authenticate(state, token);
     ensure(self && !expired(state, Date.now()), 'Invalid room session.', 401);
+    await setSnapshot(code, state);
   }
   const now = Date.now();
+  self.lastSeen = now; // this authenticated request itself proves presence
   await markSeen(code, self.id, now);
   await overlayPresence(state);
   if (!mustTick(state, now)) return roomView(state, self, now);
   return transact(code, (live, time) => {
     const member = ensure(authenticate(live, token), 'Invalid room session.', 401);
+    member.lastSeen = time;
     const changed = tick(live, time);
     return changed ? { value: updated => roomView(updated, member, time) } :
       { unchanged: true, value: roomView(live, member, time) };
-  });
+  }, { initialRecord: record });
 }
 
 export async function roomAction(code, token, action) {
