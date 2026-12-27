@@ -1,3 +1,4 @@
+import { BlobPreconditionFailedError } from '@vercel/blob';
 import { getStore } from '../storage/store.js';
 import { clearPresence, dropSnapshot, markClosed, overlayPresence, setSnapshot } from '../storage/cache.js';
 import { expired } from './model.js';
@@ -12,7 +13,12 @@ export async function discardRoom(code, state, etag) {
 export async function transact(code, mutate) {
   const store = getStore();
   for (let attempt = 0; attempt < 24; attempt++) {
-    const record = await store.get(code);
+    let record;
+    try { record = await store.get(code, { verifyMetadata: attempt > 0 }); }
+    catch (error) { if (error instanceof BlobPreconditionFailedError) {
+      await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 60));
+      continue;
+    } throw error; }
     if (!record) throw new RoomError('Room not found or expired.', 404);
     const { state, etag } = record;
     const now = Date.now();
@@ -33,7 +39,8 @@ export async function transact(code, mutate) {
       await setSnapshot(code, state);
       return typeof result.value === 'function' ? result.value(state) : result.value;
     }
-    await new Promise(resolve=>setTimeout(resolve,5+Math.floor(Math.random()*35)));
+    await new Promise(resolve=>setTimeout(resolve,Math.min(250, 20 * (attempt + 1)) + Math.floor(Math.random() * 60)));
   }
+  console.warn('[Cut & Out] Conditional room transaction exhausted retries.');
   throw new RoomError('The room changed. Please try again.', 409);
 }
