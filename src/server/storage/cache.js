@@ -1,8 +1,8 @@
 import { getCache } from '@vercel/functions';
-import { hosted } from './store.js';
+import { hosted, storageNamespace } from './store.js';
 
 const local = globalThis.__cutoutTemporary ??= new Map();
-const key = (code, suffix) => `co:${code}:${suffix}`;
+const key = (code, suffix) => `co:v3:${storageNamespace}:${code}:${suffix}`;
 async function read(k) {
   if (!hosted || !process.env.VERCEL) {
     const item = local.get(k);
@@ -38,5 +38,5 @@ export async function clearPresence(state) {
   await Promise.all(state.players.map(p => drop(key(state.code, `presence:${p.id}`))));
 }
 
-export const readRateBucket = keyHash => read('co:rate:' + keyHash);
-export const setRateBucket = (keyHash, count) => write('co:rate:' + keyHash, count, 70);
+export const readRateBucket = keyHash => read('co:v3:rate:' + storageNamespace + ':' + keyHash);
+export const setRateBucket = (keyHash, count) => write('co:v3:rate:' + storageNamespace + ':' + keyHash, count, 70);

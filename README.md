@@ -23,23 +23,17 @@ npm start
 
 1. Push the extracted project into your own repository (do **not** commit `.env.local` or any tokens), or use the Vercel CLI.
 2. Import it into a **Hobby** Vercel project and select the **Next.js** preset. Use the free Vercel URL.
-3. In that project's Storage tab, create or connect a **private Vercel Blob store** on the Hobby plan. Vercel provisions the server-side `BLOB_READ_WRITE_TOKEN`. Do not create a public store or put its token into a browser-exposed `NEXT_PUBLIC_` variable.
-4. Redeploy and play a real round with two separate devices. Test reconnect, host transfer, and the countdown. Production refuses to fall back to isolated server memory if Blob is not configured.
-5. Check actual usage on the Vercel dashboard. Stay on Hobby; do not enable a paid plan or external database.
+3. Create an **Upstash Redis Free** database with eviction disabled. In the Upstash REST API section copy the URL and token into the Vercel project’s Production environment variables: `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Never use a browser-exposed `NEXT_PUBLIC_` variable or commit secrets.
+4. Redeploy and create a new room. Existing Blob room data is not migrated; old game rooms were temporary. Production will not silently fall back to isolated server memory or the paused Blob store.
+5. Play a full round on two devices, check reconnect, and monitor Vercel and Upstash usage. Do not enable paid plans or add a payment method.
 
-No paid hosting, no accounts, no permanent match history, no voice/video. The storage is a single small private JSON record per active room, not a database service. The record is erased when a room closes, and expired rooms are rejected/deleted on access. An automatic one-day Blob TTL (the minimum supported by Vercel, deletion may take extra time) is a fallback for abandoned rooms; no old match history is retained for use. Temporary 4-second state snapshots and short presence heartbeats reduce Blob reads. Room data is never exposed as a public blob URL.
+A private Redis record stores each active room. Atomic conditional writes protect concurrent moves. Closing rooms deletes their keys; Redis automatically expires abandoned records after at most 30 minutes idle or six hours total. Existing four-second snapshots reduce authoritative Redis reads. Repeated network failures back off automatically.
 
-**Free plan limits:** Blob Hobby currently includes 1 GB, 10,000 simple operations, 2,000 advanced operations, and 10 GB transfer per month; Runtime Cache has separate free quotas. These limits may change. If exceeded, Hobby services can be paused, not automatically billed. Small, occasional private games are the intended use. See [Blob pricing](https://vercel.com/docs/vercel-blob/usage-and-pricing) and [Hobby plan](https://vercel.com/docs/plans/hobby). No paid resource is needed or approved.
+Upstash Free currently includes 250 MB storage, 500,000 commands per month and 10 GB bandwidth. Lua scripts can count as multiple commands. Vercel Hobby has independent limits. All free plans have caps; see [Upstash pricing](https://upstash.com/pricing/redis) and [Vercel Hobby](https://vercel.com/docs/plans/hobby). Keep eviction disabled and do not add a payment method.
 
-### Optional production-storage check
+## Switch storage without changing source code
 
-After connecting a private store, use Vercel's dashboard/CLI to safely pull the project's environment variables into a gitignored `.env.local`, then run:
-
-```bash
-npm run verify:blob
-```
-
-This performs a small write/read/concurrent-write/delete check against the configured store and removes the temporary verification file. It uses a few free-tier operations. Never share the token. A passing check confirms compare-and-set behavior on that store, not a full deployed multiplayer test.
+In Vercel Production Environment Variables, set `ROOM_STORAGE_PROVIDER` to `redis` (default), or `blob` once your Blob account is available again and its private credentials are configured. Then redeploy. Existing active rooms do not migrate between providers, so end active rooms first and start new rooms after switching. Changing Redis credentials for a replacement Redis database also requires only environment-variable changes and redeployment. Other, unsupported providers require an adapter once; there is no unsafe automatic fallback or public in-memory production mode.
 
 ## Feature-based folder structure
 
@@ -65,13 +59,13 @@ src/
     styles/               Theme tokens, global layout, components
   server/
     room/                 Authority, authentication, transactions, view filtering
-    storage/              In-memory development and private Blob production adapters
+    storage/              In-memory development and private Redis and Blob production adapters
 tests/                     Unit/integration tests and optional browser smoke test
-scripts/                   Optional production Blob consistency check
+scripts/                   Legacy Blob diagnostic (not used by Redis)
 docs/                      Requirements and test report
 ```
 
-The UI does not decide gameplay. The pure engine validates and resolves each move on the server, and only a player's own secret is included in that player's response during play. Once a round ends, all participants see the approved round reveal of everyone’s last held secret; the next round resets it. The current-round Story summarizes public cuts and refills with a Safe Cut Champion and quick Play Again link. Each phase/round is versioned, and the production adapter uses conditional ETag writes to prevent overlapping requests from making two cuts. The client ignores old revisions. Hosting is an administrative capability, not permission to read other players' secrets.
+The UI does not decide gameplay. The pure engine validates and resolves each move on the server, and only a player's own secret is included in that player's response during play. Once a round ends, all participants see the approved round reveal of everyone’s last held secret; the next round resets it. The current-round Story summarizes public cuts and refills with a Safe Cut Champion and quick Play Again link. Each phase/round is versioned, and the production adapter uses atomic Redis compare-and-set writes to prevent overlapping requests from making two cuts. The client ignores old revisions. Hosting is an administrative capability, not permission to read other players' secrets.
 
 ## Player instructions
 
@@ -85,7 +79,7 @@ On network interruption the game reconnects using a temporary browser-session cr
 
 ## Test status
 
-See [docs/TEST_REPORT.md](docs/TEST_REPORT.md). The production build, 25 automated engine/service tests and a three-browser local multiplayer smoke test were exercised. The live Vercel Blob connection has not been provisioned or tested on a real deployment; the final real-device check and free-usage monitoring remain required before sharing widely.
+See [docs/TEST_REPORT.md](docs/TEST_REPORT.md). The Redis migration is validated with automated adapter tests using a mocked REST transport, the existing game/service tests, and a production build. The actual Upstash-connected Vercel deployment requires a fresh two-device live round before it is considered verified.
 
 ## License and credit
 

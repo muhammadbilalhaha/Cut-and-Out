@@ -30,21 +30,24 @@ export default function useRoom(code) {
 
   useEffect(() => {
     if (!token) return;
-    let stopped = false, timeout, controller;
+    let stopped = false, timeout, controller, failures = 0;
     async function poll() {
       controller = new AbortController();
       try {
         const data = await api(`/api/room/${code}`, { token, signal: controller.signal });
-        if (!stopped) { accept(data); setOffline(false); }
+        if (!stopped) { accept(data); setOffline(false); failures = 0; }
       } catch (err) {
         if (stopped || err.name === 'AbortError') return;
         if ([401, 404].includes(err.status)) { setError(err.message); reset(); return; }
         setOffline(true);
+        failures++;
       }
       if (!stopped) {
         const snapshot = current.current;
         const interval = snapshot?.syncIntervalMs ?? 2800;
-        timeout = setTimeout(poll, ['lobby','result'].includes(snapshot?.phase) ? Math.max(900, interval * 1.6) : interval);
+        const normal = ['lobby','result'].includes(snapshot?.phase) ? Math.max(900, interval * 1.6) : interval;
+        const delay = failures ? Math.max(normal, Math.min(30000, 2000 * 2 ** Math.min(failures, 4))) : normal;
+        timeout = setTimeout(poll, delay);
       }
     }
     poll();

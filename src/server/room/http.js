@@ -35,6 +35,6 @@ export async function handle(action) {
     if (/^(Choose |Enter |Only |A round |At least |Too many |It is not |That symbol |That display |This room |You |Board limit |Connect a private)/.test(message))
       return json({ error: message }, message.startsWith('Connect') ? 503 : 400);
     console.error('[Cut & Out] Room storage request failed:', error?.name || 'Error');
-    return json({ error: 'Unable to reach room storage. Please retry. No paid upgrade is required.' }, 503);
+    return json({ error: 'Unable to reach room storage. Please retry. If this persists, check the free storage quota.' }, 503);
   }
 }

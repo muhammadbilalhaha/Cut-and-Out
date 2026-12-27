@@ -15,10 +15,11 @@ export async function transact(code, mutate) {
   for (let attempt = 0; attempt < 24; attempt++) {
     let record;
     try { record = await store.get(code, { verifyMetadata: attempt > 0 }); }
-    catch (error) { if (error instanceof BlobPreconditionFailedError) {
+    catch (error) {
+      if (!(error instanceof BlobPreconditionFailedError)) throw error;
       await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 60));
       continue;
-    } throw error; }
+    }
     if (!record) throw new RoomError('Room not found or expired.', 404);
     const { state, etag } = record;
     const now = Date.now();
