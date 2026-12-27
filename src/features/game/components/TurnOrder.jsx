@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import LifeIndicator from './LifeIndicator';
 import { playerColor } from '../../room/utils/playerColor';
 
 export default function TurnOrder({ room }) {
@@ -24,7 +25,8 @@ export default function TurnOrder({ room }) {
        className={`player-row turn-seat ${p.id===currentId?'current':''} ${p.status==='out'?'is-out':''}`}>
       <span className="seat-index">{String(index+1).padStart(2,'0')}</span>
       <div className="seat-details"><strong title={p.name}>{p.name}{p.id===room.self.id?' (you)':''}</strong>
-        <small>{p.id===currentId?'CURRENT TURN':p.status==='out'?'OUT':!p.connected?'OFFLINE':' '}</small></div>
+        <div className="seat-life"><small>{p.id===currentId?'CURRENT TURN':p.status==='out'?'OUT':!p.connected?'OFFLINE':' '}</small>
+          {p.status!=='spectator' && <LifeIndicator player={p} settings={room.settings}/>}</div></div>
     </li>)}</ol>
     {watchers>0&&<p className="watcher-count">{watchers} watching</p>}
   </section>;

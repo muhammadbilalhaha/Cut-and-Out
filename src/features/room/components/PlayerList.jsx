@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef} from 'react';
 import Card from '../../../shared/components/Card';
+import LifeIndicator from '../../game/components/LifeIndicator';
 import { playerColor } from '../utils/playerColor';
 import { playerInitials } from '../utils/playerInitials';
 
@@ -20,7 +21,8 @@ export default function PlayerList({ room }) {
     <ul ref={roster} className="player-list">{list.map(p=><li key={p.id} style={playerColor(p)} aria-current={p.id===currentId?'true':undefined} data-player={p.name} className={`player-row ${p.id===currentId?'current':''} ${p.status==='out'?'is-out':''}`}>
       <span className="position">{positions.get(p.id)||'–'}</span><span className="avatar" aria-hidden="true">{playerInitials(p.name)}</span>
       <div className="player-name"><strong>{p.name}{p.id===room.self.id?' (you)':''}</strong>
-      <small>{p.id===currentId?'Current turn':!p.connected?'Disconnected':p.status==='out'?'OUT':p.status==='spectator'?'Spectator':p.status==='active'?'Playing':'Ready'}{p.id===room.hostId?' · Host':''}</small></div>
+      <small>{p.id===currentId?'Current turn':p.status==='out'?(p.connected?'OUT':'OUT · Disconnected'):!p.connected?'Disconnected':p.status==='spectator'?'Spectator':p.status==='active'?'Playing':'Ready'}{p.id===room.hostId?' · Host':''}</small>
+      {room.settings && p.status!=='spectator' && <LifeIndicator player={p} settings={room.settings}/>}</div>
       <span className="score" aria-label={`${p.wins} round wins`} title="Round wins">{p.wins} <small>win{p.wins===1?'':'s'}</small></span>
     </li>)}</ul>
   </Card>;

@@ -1,6 +1,8 @@
 import Card from '../../../shared/components/Card';
 import Timer from './Timer';
 import PrivateSecret from './PrivateSecret';
+import HitFeedback from './HitFeedback';
+import LifeIndicator from './LifeIndicator';
 import { playerColor } from '../../room/utils/playerColor';
 
 export default function GameBoard({ room, busy, onAction }) {
@@ -15,9 +17,10 @@ export default function GameBoard({ room, busy, onAction }) {
   return <Card className="board-card">
     <div className="board-heading"><div><p className="eyebrow">Round {room.round} • {room.settings?.mode}</p><h2>{message}</h2></div><Timer deadline={room.deadline} serverNow={room.serverNow} pauseUntil={room.pauseUntil}/></div>
     {<p className="turn-now" style={playerColor(current)} role="status"><span className="turn-dot"/>Current turn: <strong>{current?.name ?? (room.pauseUntil?"Paused":"Picking secrets")}</strong><span className="turn-state">{current?(isTurn?"Your turn":"Waiting"):(room.self.needsPick?"Choose":"Wait")}</span></p>}
+    <HitFeedback room={room}/>
     <div className="board-private">{room.self.secret!==null && <PrivateSecret key={room.round+":"+room.self.secret} secret={room.self.secret}/>}
-      {room.self.status==='out' && <div className="out-label">You are OUT. Watch the rest of this round.</div>}
       {room.self.status==='spectator' && <div className="spectator-label">{room.tournament?.rosterLocked ? (room.tournament.scores.some(p=>p.id===room.self.id) ? 'Spectating. You can join the next round.' : 'Spectating. This tournament roster is locked.') : 'Spectating. You can join the next round.'}</div>}
+      {room.self.status==='active' && <div className="board-life"><span>Your lives</span><LifeIndicator player={room.self} settings={room.settings}/></div>}
     </div>
     <div className="board-grid" role="group" aria-label="Symbol board">
       {room.board.map(tile => <button key={tile.value} type="button" disabled={!mayAct||tile.cut}

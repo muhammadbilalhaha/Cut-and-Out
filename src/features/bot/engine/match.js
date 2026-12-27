@@ -208,10 +208,10 @@ export function botThinking(state) {
 export function botView(state, now) {
   const self = state.players.find(p => p.id === HUMAN_ID);
   return {
-    ...Object.fromEntries(['matchId','phase','round','phaseId','settings','board','order','turnId','deadline','winnerId','lastCut','notice','survival'].map(key => [key,state[key]])),
+    ...Object.fromEntries(['matchId','phase','round','phaseId','settings','board','order','turnId','deadline','winnerId','lastCut','lastHit','notice','survival'].map(key => [key,state[key]])),
     pendingCount: state.pending.length, botThinking:botThinking(state), pauseUntil: null, serverNow: now,
-    players: state.players.map(({ id, name, status, wins, colorSlot }) => ({ id, name, status, wins, colorSlot, connected:true })),
-    self: { id: self.id, name:self.name, status:self.status, secret:self.status === 'active' ? self.secret : null,
+    players: state.players.map(({ id, name, status, wins, colorSlot, lives }) => ({ id, name, status, wins, colorSlot, lives, connected:true })),
+    self: { id: self.id, name:self.name, status:self.status, lives:self.lives, secret:self.status === 'active' ? self.secret : null,
       needsPick:state.pending.includes(self.id), isHost:true },
     reveal: state.phase === 'result' ? state.order.map(id => {
       const p = state.players.find(p => p.id === id);

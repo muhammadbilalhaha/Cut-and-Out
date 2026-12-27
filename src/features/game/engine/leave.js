@@ -8,6 +8,7 @@ export function leave(state, id, now) {
   const wasTurn = state.turnId === id;
   const wasActive = p.status === 'active';
   p.status = 'left';
+  p.lives = 0;
   p.secret = null;
   state.pending = state.pending.filter(pid => pid !== id);
   if (!eligible(state).length) { state.phase = 'closed'; state.deadline = null; return; }

@@ -8,6 +8,7 @@ import Alert from '../../../shared/components/Alert';
 import ConfirmModal from '../../../shared/components/ConfirmModal';
 import ThemeToggle from '../../../shared/components/ThemeToggle';
 import GameBoard from '../../game/components/GameBoard';
+import HitFeedback from '../../game/components/HitFeedback';
 import TurnOrder from '../../game/components/TurnOrder';
 import RoundStory from '../../game/components/RoundStory';
 import SecretReveal from '../../game/components/SecretReveal';
@@ -17,7 +18,7 @@ import useMatchHistory from '../../history/hooks/useMatchHistory';
 import { createBotMatch, startBotRound, resetBotRound, playHuman, nextBotEvent, runBotEvent, botView, HUMAN_ID } from '../engine/match.js';
 import { survivalLevel, readSurvivalBest, saveSurvivalBest, MAX_BOTS } from '../engine/survival.js';
 
-const DEFAULT_SETTINGS = { mode:'numbers', boardOrder:'random', count:20, seconds:25, pickSeconds:25 };
+const DEFAULT_SETTINGS = { mode:'numbers', boardOrder:'random', count:20, seconds:25, pickSeconds:25, lives:1 };
 
 function Scores({ room }) {
   const sorted = [...room.players].sort((a,b)=>b.wins-a.wins);
@@ -153,6 +154,7 @@ export default function BotPage() {
       <Link className="bot-back" href="/">← Back to online play</Link>
       <div className="bot-heading"><p className="eyebrow">Single player · Local play</p><h1>{survival?'Survival Mode':'Bot Mode'}</h1>
         <p>{survival?'Win each level to continue. More bots and shorter timers make each level progressively harder.':'Play the original Cut & Out rules against fair computer opponents. No friend, account or cloud storage required.'}</p></div>
+      {result && (room.lastHit || room.self.status==='out') && <div className="result-hit-feedback"><HitFeedback room={room}/></div>}
       {result && <Card className="victory">
         <div className="trophy" aria-hidden="true">★</div><p className="eyebrow">{survival?`Level ${match.survival.level} finished`:`Round ${room.round} finished`}</p>
         <h2>{survival?(humanWon?'Level cleared!':'Survival run ended'):(humanWon?'You win!':room.players.find(p=>p.id===room.winnerId)?.name+' wins!')}</h2>
@@ -201,6 +203,7 @@ function SettingsFields({settings,field,minCount,survival}) {
     <div className="field-grid">
       <Field label="Symbol type"><select value={settings.mode} onChange={e=>field('mode',e.target.value)}><option value="numbers">Numbers</option><option value="letters">Alphabets</option><option value="mixed">Mixed</option></select></Field>
       <Field label="Board order"><select value={settings.boardOrder} onChange={e=>field('boardOrder',e.target.value)}><option value="random">Random</option><option value="ordered">Ordered</option></select></Field>
+      <Field label="Lives per player" hint="You and every bot have equal lives."><select value={settings.lives ?? 1} onChange={e=>field('lives',Number(e.target.value))}><option value={1}>1 life (classic)</option><option value={2}>2 lives</option></select></Field>
       {!survival&&<>
         <Field label="Board size" hint={`Minimum ${minCount} symbols`}><input type="number" min={minCount} max={100} value={settings.count} onChange={e=>field('count',e.target.value)} required/></Field>
         <Field label="Turn timer (seconds)"><input type="number" min={10} max={200} value={settings.seconds} onChange={e=>field('seconds',e.target.value)} required/></Field>

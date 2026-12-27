@@ -5,7 +5,7 @@ import { addSymbols, refillFor, uncut } from '../src/features/game/engine/board.
 import { createRoom, joinRoom, getRoom, roomAction } from '../src/server/room/service.js';
 import { rematchAvailability } from '../src/features/room/utils/rematch.js';
 
-const settings = { mode:'numbers', count:4, seconds:20,pickSeconds:25,boardOrder:'ordered' };
+const settings = { mode:'numbers', count:4, seconds:20,pickSeconds:25,boardOrder:'ordered', lives:1 };
 const vals = state => state.board.map(tile=>tile.value);
 const zero = ()=>0;
 

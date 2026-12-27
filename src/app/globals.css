@@ -8,3 +8,5 @@
 @import "../features/game/styles/stage.css";
 
 @import "../shared/styles/responsive.css";
+
+@import "../features/game/styles/lives.css";

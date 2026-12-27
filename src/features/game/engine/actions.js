@@ -34,16 +34,26 @@ export function cut(state, id, value, now, rng = random, automatic = false) {
     advanceTurn(state, id, now);
     return;
   }
-  cutter.status = 'out';
-  cutter.secret = null;
-  const hit = owners.filter(p => p.id !== id);
+  const maxLives = state.settings.lives ?? 1;
+  cutter.lives = Math.max(0, (cutter.lives ?? maxLives) - 1);
+  const eliminated = cutter.lives === 0;
+  if (eliminated) {
+    cutter.status = 'out';
+    cutter.secret = null;
+  }
+  // If the cutter survives, their existing uncut secret stays private.
+  // All survivors whose secret was cut must repick (including self-hits).
+  const hit = owners.filter(p => p.status === 'active');
   for (const p of hit) p.secret = null;
+  state.lastHit = { id:state.phaseId, playerId:id, playerName:cutter.name,
+    remainingLives:cutter.lives, maxLives, eliminated };
   const hitNames = owners.map(p => p.id === id ? 'their own secret' : p.name + '’s secret').join(', ');
-  const text = `${cutter.name} ${automatic ? 'auto-cut' : 'cut'} ${value}, hit ${hitNames}, and is OUT!`;
+  const consequence = eliminated ? 'is OUT!' : `lost a life (${cutter.lives}/${maxLives} remaining).`;
+  const text = `${cutter.name} ${automatic ? 'auto-cut' : 'cut'} ${value}, hit ${hitNames}, and ${consequence}`;
   notify(state, text);
   recordStory(state, 'hit', text, id);
   if (finishIfNeeded(state)) return;
-  if (hit.length === 1 && oldSecret !== value && uncut(state).some(s => s.value === oldSecret)) {
+  if (eliminated && hit.length === 1 && oldSecret !== value && uncut(state).some(s => s.value === oldSecret)) {
     hit[0].secret = oldSecret;
     hit[0].lastSecret = oldSecret;
     advanceTurn(state, id, now);

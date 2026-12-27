@@ -19,6 +19,7 @@ export function startRound(state, host, settings, now, rng = random) {
   const included = new Set(available.map(p => p.id));
   for (const p of state.players) {
     p.status = included.has(p.id) ? 'active' : 'spectator';
+    p.lives = p.status === 'active' ? state.settings.lives : 0;
     p.secret = null;
     p.lastSecret = null;
   }
@@ -26,6 +27,7 @@ export function startRound(state, host, settings, now, rng = random) {
   state.board = [];
   state.story = [];
   state.lastCut = null;
+  state.lastHit = null;
   state.nextSymbol = 0;
   addSymbols(state, state.settings.count, rng);
   state.order = shuffle(available.map(p => p.id), rng);
