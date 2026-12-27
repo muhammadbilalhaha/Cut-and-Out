@@ -7,7 +7,6 @@ import { MAX_BOTS, survivalLevel } from './survival.js';
 
 export const HUMAN_ID = 'local-player';
 export const BOT_ID = 'local-bot';
-const BOT_DELAY_MS = 900;
 export const botId = index => index === 0 ? BOT_ID : `local-bot-${index+1}`;
 
 function botRoster(name, now, count, previous = []) {
@@ -39,7 +38,7 @@ export function createBotMatch(name, now, options = {}) {
     players: [human, ...botRoster(clean, now, botCount)],
     matchId:globalThis.crypto.randomUUID?.() ?? Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8,'0')).join(''), playerLimit:botCount+1, hostId:HUMAN_ID, phase:'lobby', phaseId:0, round:0,
     board:[], order:[], pending:[], settings:null, deadline:null, turnId:null,
-    winnerId:null, pause:null, story:[], survival,
+    winnerId:null, pause:null, story:[], survival, botSchedule:null,
   };
 }
 
@@ -50,12 +49,35 @@ export function chooseBotCut(values, ownSecret, rng = random) {
   return choose(safeFromSelf.length ? safeFromSelf : values, rng);
 }
 
-function botPick(state, now, rng) {
-  if (!['picking','repicking'].includes(state.phase)) return;
-  // Each bot selects independently from the same visible uncut board.
-  // Duplicate secrets are intentionally allowed; we do not inspect prior picks.
-  const botIds = state.pending.filter(id => id !== HUMAN_ID);
-  for (const id of botIds) pick(state, id, choose(uncut(state), rng).value, now);
+// Schedule thinking independently of the symbols: all bots start thinking at
+// once, but each gets an individual deadline-bounded pick time. Larger games
+// spread actions over a compact window instead of serial 19 x 3s waiting.
+function schedulePhase(state, now, rng) {
+  if (state.botSchedule?.phaseId === state.phaseId) return;
+  const actions = [];
+  // Leave a little margin for browser timer jitter, without changing the
+  // authoritative pick/turn deadline. The engine always handles timeout.
+  const available = Math.max(0, state.deadline - now - 100);
+  const range = (min, max) => [Math.min(min,available), Math.min(max,available)];
+  if (['picking','repicking'].includes(state.phase)) {
+    const ids = state.pending.filter(id => id !== HUMAN_ID);
+    const [min,max] = ids.length <= 4 ? range(1500,3000) : range(1200,3300);
+    const span = max-min+1;
+    for (let i=0; i<ids.length; i++) {
+      // Nonoverlapping slots produce distinct, jittered times even if the
+      // random source returns the same number for every bot.
+      const low=min+Math.floor(i*span/ids.length);
+      const high=Math.max(low,min+Math.floor((i+1)*span/ids.length)-1);
+      actions.push({ kind:'bot-pick', playerId:ids[i], at:now+Math.min(max,low+rng(high-low+1)) });
+    }
+  } else if (state.phase === 'turn' && state.turnId !== HUMAN_ID) {
+    const living=state.players.filter(p=>p.status==='active').length;
+    const humanOut=state.players.find(p=>p.id===HUMAN_ID).status==='out';
+    const [min,max]=living>10 ? range(800,1500) : living>5 ? range(1100,2100) :
+      humanOut ? range(1000,1800) : range(1500,3000);
+    actions.push({kind:'bot-cut',playerId:state.turnId,at:now+min+rng(max-min+1)});
+  }
+  state.botSchedule={phaseId:state.phaseId,actions};
 }
 
 function updateSurvival(state) {
@@ -79,8 +101,8 @@ export function startBotRound(state, settings, now, rng = random) {
   // Local players are continuously present; disconnection rules are irrelevant.
   for (const p of next.players) p.lastSeen = now;
   startRound(next, HUMAN_ID, settings, now, rng);
-  // Every bot chooses independently, before any human secret is selected.
-  botPick(next, now, rng);
+  // Schedule each independent bot pick without resolving it immediately.
+  schedulePhase(next, now, rng);
   updateSurvival(next);
   return next;
 }
@@ -97,54 +119,89 @@ export function resetBotRound(state, now, rng = random) {
 }
 
 export function nextBotEvent(state) {
-  if (state.phase === 'turn' && state.turnId !== HUMAN_ID && state.turnId !== null) {
-    return { kind: 'bot-cut', at: Math.min(state.deadline, state.deadline - state.settings.seconds * 1000 + (state.players.find(p => p.id === HUMAN_ID).status === 'out' ? 220 : state.playerLimit >= 5 ? 400 : BOT_DELAY_MS)),
-      round: state.round, phaseId: state.phaseId };
-  }
-  if (['picking', 'repicking', 'turn'].includes(state.phase)) {
-    return { kind: 'timeout', at: state.deadline, round: state.round, phaseId: state.phaseId };
-  }
-  return null;
+  if (!['picking','repicking','turn'].includes(state.phase)) return null;
+  const plan=state.botSchedule?.phaseId===state.phaseId ? state.botSchedule.actions : [];
+  const action=plan.find(item => item.kind==='bot-pick'
+    ? state.pending.includes(item.playerId)
+    : state.turnId===item.playerId);
+  return { ...(action ?? {kind:'timeout',at:state.deadline}), matchId:state.matchId,
+    round:state.round, phaseId:state.phaseId };
 }
 
-// Guard against a delayed button or timeout running against a different turn.
+// Guard delayed callbacks against a new phase, round, match or an already
+// completed bot pick (individual picks do not increment phaseId).
 function samePhase(state, expected) {
-  return state.round === expected.round && state.phaseId === expected.phaseId;
+  return state.round===expected.round && state.phaseId===expected.phaseId &&
+    (expected.matchId==null || state.matchId===expected.matchId);
+}
+function sameEvent(a,b) {
+  return a && b && a.kind===b.kind && a.at===b.at && a.playerId===b.playerId;
 }
 
 export function runBotEvent(state, event, now, rng = random) {
-  if (!event || !samePhase(state, event)) return state;
-  const due = nextBotEvent(state);
-  if (!due || due.kind !== event.kind || now < due.at) return state;
-  const next = structuredClone(state);
-  if (event.kind === 'bot-cut') {
-    const ownSecret = next.players.find(p => p.id === next.turnId).secret;
-    const values = uncut(next).map(tile => tile.value);
-    cut(next, next.turnId, chooseBotCut(values, ownSecret, rng), now, rng);
-  } else if (['picking','repicking'].includes(next.phase)) {
-    // Same automatic selection behavior as online mode.
-    for (const id of [...next.pending]) pick(next, id, choose(uncut(next), rng).value, now);
-  } else if (next.phase === 'turn' && next.turnId === HUMAN_ID) {
-    cut(next, HUMAN_ID, choose(uncut(next), rng).value, now, rng, true);
+  if (!event || !samePhase(state,event)) return state;
+  const due=nextBotEvent(state);
+  if (!sameEvent(due,event) || now<due.at) return state;
+  const next=structuredClone(state);
+  if (['picking','repicking'].includes(next.phase)) {
+    if (now>=next.deadline) {
+      // Sleep/throttled tab: the original deadline is authoritative. Make
+      // all still-pending automatic picks once, including the human if needed.
+      for (const id of [...next.pending]) pick(next,id,choose(uncut(next),rng).value,now);
+    } else {
+      // Catch up only due bot choices. Future bot thinking times are preserved.
+      // Each chooses independently from the same visible board, never secrets.
+      const scheduled=next.botSchedule?.actions ?? [];
+      for (const action of scheduled) {
+        if (action.kind!=='bot-pick' || action.at>now || !next.pending.includes(action.playerId)) continue;
+        pick(next,action.playerId,choose(uncut(next),rng).value,now);
+      }
+    }
+  } else if (next.phase==='turn' && next.turnId!==HUMAN_ID) {
+    const ownSecret=next.players.find(p=>p.id===next.turnId).secret;
+    const values=uncut(next).map(tile=>tile.value);
+    cut(next,next.turnId,chooseBotCut(values,ownSecret,rng),now,rng);
+  } else if (next.phase==='turn' && next.turnId===HUMAN_ID) {
+    cut(next,HUMAN_ID,choose(uncut(next),rng).value,now,rng,true);
   } else {
     return state;
   }
-  botPick(next, now, rng);
+  schedulePhase(next,now,rng);
   updateSurvival(next);
   return next;
 }
 
 export function playHuman(state, kind, value, expected, now, rng = random) {
-  if (!samePhase(state, expected)) return state;
-  const due = nextBotEvent(state);
-  if (due && now >= due.at) return runBotEvent(state, due, now, rng);
-  const next = structuredClone(state);
-  if (kind === 'pick' && next.pending.includes(HUMAN_ID)) pick(next, HUMAN_ID, value, now);
-  else if (kind === 'cut' && next.turnId === HUMAN_ID) cut(next, HUMAN_ID, value, now, rng);
-  else return state;
-  botPick(next, now, rng);
+  if (!samePhase(state,expected)) return state;
+  const due=nextBotEvent(state);
+  // Process due bot picks without swallowing a valid human pick that occurs
+  // at the same instant. If time expired or the phase changed, the old user
+  // action is stale and must not affect the following phase.
+  const current=due && now>=due.at ? runBotEvent(state,due,now,rng) : state;
+  if (!samePhase(current,expected)) return current;
+  const next=structuredClone(current);
+  if (kind==='pick' && next.pending.includes(HUMAN_ID)) pick(next,HUMAN_ID,value,now);
+  else if (kind==='cut' && next.turnId===HUMAN_ID) cut(next,HUMAN_ID,value,now,rng);
+  else return current;
+  schedulePhase(next,now,rng);
   updateSurvival(next);
   return next;
+}
+
+export function botThinking(state) {
+  if (['picking','repicking'].includes(state.phase)) {
+    const picks=state.botSchedule?.actions.filter(action=>action.kind==='bot-pick')??[];
+    const pending=picks.filter(action=>state.pending.includes(action.playerId));
+    if (!picks.length) return null;
+    if (picks.length===1) {
+      const name=state.players.find(p=>p.id===picks[0].playerId)?.name??'Computer';
+      return pending.length ? `${name} is thinking…` : `${name} has chosen`;
+    }
+    return `Bots picking · ${picks.length-pending.length}/${picks.length} ready`;
+  }
+  if (state.phase==='turn' && state.turnId!==HUMAN_ID)
+    return `${state.players.find(p=>p.id===state.turnId)?.name??'Computer'} is thinking…`;
+  return null;
 }
 
 // Only the human's own secret reaches shared presentation components.
@@ -152,7 +209,7 @@ export function botView(state, now) {
   const self = state.players.find(p => p.id === HUMAN_ID);
   return {
     ...Object.fromEntries(['matchId','phase','round','phaseId','settings','board','order','turnId','deadline','winnerId','lastCut','notice','survival'].map(key => [key,state[key]])),
-    pendingCount: state.pending.length, pauseUntil: null, serverNow: now,
+    pendingCount: state.pending.length, botThinking:botThinking(state), pauseUntil: null, serverNow: now,
     players: state.players.map(({ id, name, status, wins, colorSlot }) => ({ id, name, status, wins, colorSlot, connected:true })),
     self: { id: self.id, name:self.name, status:self.status, secret:self.status === 'active' ? self.secret : null,
       needsPick:state.pending.includes(self.id), isHost:true },

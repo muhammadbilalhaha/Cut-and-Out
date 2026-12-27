@@ -23,11 +23,12 @@ with sync_playwright() as p:
         pg.get_by_role('button',name='Start round 1 →').click()
         expect(pg.get_by_role('heading',name='Pick your secret symbol')).to_be_visible()
         expect(pg.locator('.turn-seat')).to_have_count(3)
+        expect(pg.locator('.bot-local-status')).to_contain_text('Bots picking')
         assert pg.locator('.tile').all_text_contents()==list('123456')
         pg.get_by_role('button',name='1',exact=True).click()
         expect(pg.locator('.game-stage')).to_have_attribute('class','bot-mode game-stage')
         # Keep cutting legal tiles until the engine completes the round.
-        for _ in range(80):
+        for _ in range(120):
             if pg.get_by_role('button',name='Quick rematch →').count(): break
             if pg.get_by_role('heading',name='Your turn — make a safe cut').count():
                 pg.locator('.tile:not([disabled])').first.click()

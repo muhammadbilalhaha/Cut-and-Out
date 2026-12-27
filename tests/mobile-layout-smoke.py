@@ -4,6 +4,7 @@ CHROMIUM_PATH=/path/to/chromium CUTOUT_TEST_URL=http://localhost:3000 python tes
 """
 from pathlib import Path
 import os
+import re
 from playwright.sync_api import sync_playwright, expect
 
 base = os.environ.get("CUTOUT_TEST_URL", "http://localhost:3000")
@@ -18,6 +19,20 @@ def no_page_overflow(page):
 def touch_target(locator):
     box = locator.bounding_box()
     assert box and box["height"] >= 43, box
+
+
+def check_timer(page):
+    timer = page.locator(".board-heading .timer")
+    expect(timer).to_be_visible()
+    heading, timer_box = page.locator(".board-heading").bounding_box(), timer.bounding_box()
+    label, digits = timer.locator("span").bounding_box(), timer.locator("strong").bounding_box()
+    # Full-width timer row instead of the previous squeezed fixed-width column.
+    assert abs(heading["width"] - timer_box["width"]) < 2
+    assert timer_box["height"] >= 48
+    assert label["x"] + label["width"] < digits["x"]
+    assert abs((label["y"] + label["height"]/2) - (digits["y"] + digits["height"]/2)) < 2
+    assert timer.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    assert timer.locator("strong").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
 
 
 with sync_playwright() as p:
@@ -61,13 +76,29 @@ with sync_playwright() as p:
         assert guest.ok, guest.text()
         expect(page.locator(".player-list .player-row")).to_have_count(2, timeout=12000)
         no_page_overflow(page)
+        page.get_by_label("Turn timer (seconds)").fill("200")
+        page.get_by_label("Secret pick timer (seconds)").fill("90")
         page.get_by_role("button", name="Start round 1 →").click()
         expect(page.locator(".game-stage")).to_be_visible(timeout=15000)
         no_page_overflow(page)
         touch_target(page.locator(".game-actionbar").get_by_role("button", name="Leave"))
         touch_target(page.locator(".turn-order-nav button").first)
         touch_target(page.locator(".tile").first)
+        check_timer(page)
         assert page.locator(".board-grid").bounding_box()["y"] < 500
+        # Use a three-digit countdown, ensuring a longer timer value fits as well.
+        page.get_by_role("button", name="1", exact=True).click()
+        endpoint = base + "/api/room/" + code
+        headers = {"Authorization": "Bearer " + guest.json()["token"]}
+        guest_view = page.request.get(endpoint, headers=headers).json()
+        guest_pick = page.request.post(endpoint, headers=headers, data={
+            "kind": "pick", "round": guest_view["round"], "phaseId": guest_view["phaseId"], "value": "2"
+        })
+        assert guest_pick.ok, guest_pick.text()
+        expect(page.locator('.game-stage[data-phase="turn"]')).to_be_visible(timeout=12000)
+        expect(page.locator(".timer strong")).to_have_text(re.compile(r"^[12]\d\ds$"), timeout=12000)
+        check_timer(page)
+        no_page_overflow(page)
         if width == 360:
             page.screenshot(path=str(out / "mobile-arena-360.png"), full_page=True)
         page.get_by_role("button", name="Close room", exact=True).click()

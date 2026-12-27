@@ -67,11 +67,18 @@ export default function BotPage() {
     const event = nextBotEvent(match);
     if (!event) return;
     // Absolute deadlines preserve timer behavior after sleep or a background tab.
+    let timeout;
     function run() {
       if (matchRef.current !== match) return;
-      commit(runBotEvent(match, event, Date.now()));
+      const now=Date.now();
+      if (now<event.at) {
+        clearTimeout(timeout);
+        timeout=setTimeout(run,event.at-now+10);
+        return;
+      }
+      commit(runBotEvent(match,event,now));
     }
-    const timeout = setTimeout(run, Math.max(0,event.at-Date.now())+10);
+    timeout=setTimeout(run,Math.max(0,event.at-Date.now())+10);
     const visible = () => { if (!document.hidden && Date.now()>=event.at) run(); };
     const focus = () => { if (Date.now()>=event.at) run(); };
     document.addEventListener('visibilitychange',visible);
@@ -106,7 +113,7 @@ export default function BotPage() {
     } catch(err) { setError(err.message); }
   }
   function action(kind,{value}) {
-    const expected={round:match.round,phaseId:match.phaseId};
+    const expected={matchId:match.matchId,round:match.round,phaseId:match.phaseId};
     if (matchRef.current===match) commit(playHuman(match,kind,value,expected,Date.now()));
   }
   function abandon() {
@@ -137,7 +144,7 @@ export default function BotPage() {
     {active ? <>
       <header className="game-topbar bot-topbar"><div className="game-brand">Cut <span>&amp;</span> Out <small>{survival?'SURVIVAL':'BOT MODE'}</small></div>
         <div className="bot-actions"><SoundToggle/><ThemeToggle/><Button type="button" variant="secondary" onClick={()=>setConfirm('end')}>End match</Button></div></header>
-      <div className="game-stage-inner"><div className="bot-local-row"><p className="bot-local-status">Local play · {actualBots} bot{actualBots===1?'':'s'}</p>
+      <div className="game-stage-inner"><div className="bot-local-row"><p className="bot-local-status" role="status">{room.botThinking ?? `Local play · ${actualBots} bot${actualBots===1?'':'s'}`}</p>
         {!survival && <Button type="button" variant="ghost" onClick={()=>setConfirm('reset')}>Reset round</Button>}</div>
         {survival&&<Best level={match.survival.level} streak={match.survival.streak} best={shownBest}/>}
         <TurnOrder room={room}/><GameBoard room={room} busy={false} onAction={action}/>
